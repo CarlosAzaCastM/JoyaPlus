@@ -11,6 +11,6 @@
     <text x="64" y="36" font-family="'Cormorant Garamond', Georgia, 'Times New Roman', serif" font-size="33" font-weight="600" letter-spacing="0.4">JoyaPlus</text>
     <path d="M201 14.5V27.5M194.5 21H207.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
     <line x1="65" y1="43" x2="188" y2="43" stroke="currentColor" stroke-opacity="0.28" stroke-width="1" />
-    <text x="65" y="52" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="8.2" font-weight="500" letter-spacing="2.4" opacity="0.72">ATELIER CRM</text>
+    <text x="65" y="52" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="8.2" font-weight="500" letter-spacing="2.8" opacity="0.72">CRM</text>
   </g>
 </svg>

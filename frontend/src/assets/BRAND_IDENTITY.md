@@ -1,7 +1,7 @@
 # JoyaPlus+ — Visual Identity Brief
 
 ### 01 — Identity Strategy Statement
-JoyaPlus+ transforms credit-based jewelry retail into a luminous, editorial clienteling experience rather than a utilitarian spreadsheet. Grounded in warm porcelain-ivory paper, dusty-rose silk accents, and subtle champagne gold hairlines, the identity conveys personal trust, discretion, and fine craftsmanship. Every screen feels like an atelier ledger kept with precision—feminine and refined, yet engineered for rapid mobile cobranza and unmistakable financial legibility.
+JoyaPlus+ transforms credit-based jewelry retail into a luminous, editorial clienteling experience rather than a utilitarian spreadsheet. Grounded in warm porcelain-ivory paper, dusty-rose silk accents, and subtle champagne gold hairlines, the identity conveys personal trust, discretion, and fine craftsmanship. Every screen feels like a bespoke jewelry ledger kept with precision—feminine and refined, yet engineered for rapid mobile cobranza and unmistakable financial legibility.
 
 ---
 
@@ -18,7 +18,7 @@ JoyaPlus+ transforms credit-based jewelry retail into a luminous, editorial clie
 ---
 
 ### 03 — Color Palette
-- **Primary color:** Atelier Dusty Rose `#B85C72` (hover `#9E4A5F`) — confident, feminine, and refined without reading juvenile; meets WCAG AA (4.65:1) with pure white text.
+- **Primary color:** Dusty Rose `#B85C72` (hover `#9E4A5F`) — confident, feminine, and refined without reading juvenile; meets WCAG AA (4.65:1) with pure white text.
 - **Secondary & Neutral colors:**
   - Porcelain Ivory `#FBF8F6` — luminous warm page canvas.
   - Pure Pearl `#FFFFFF` — crisp elevated ledger sheets and modals.
@@ -61,7 +61,7 @@ JoyaPlus+ transforms credit-based jewelry retail into a luminous, editorial clie
 - **Ledger Calm Over SaaS Noise:** Group related client data into clean hairline-ruled sheets rather than multiplying boxed cards with heavy shadows.
 - **Thumb-Ready Cobranza:** Keep WhatsApp reminders, payment registration, and balance checks reachable within one tap on mobile screens.
 - **Unmistakable Financial Precision:** Render every peso amount in `tabular-nums`, separate historical total from pending balance clearly, and never hide overdue states.
-- **Editorial Warmth:** Spend visual boldness once—on the Atelier Summary Balance header and the JoyaPlus+ emblem—keeping forms, drawers, and tables disciplined and serene.
+- **Editorial Warmth:** Spend visual boldness once—on the Summary Balance header and the JoyaPlus+ CRM emblem—keeping forms, drawers, and tables disciplined and serene.
 
 ---
 
