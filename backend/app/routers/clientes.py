@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -18,12 +18,17 @@ from app.schemas.crm import (
     EstadoPagoCliente,
     PagoRead,
     RecordatorioLogRead,
+    WhatsappRecordatorioRequest,
 )
 from app.services.finance import (
     ZERO,
     build_clientes_con_saldo,
     compute_estado_pago,
     get_client_totals,
+)
+from app.services.payment_schedule import (
+    calcular_pagos_atrasados,
+    normalize_quincenal_days,
 )
 
 router = APIRouter(prefix="/api/clientes", tags=["Clientes"])
@@ -81,6 +86,16 @@ def update_cliente(
     for field, value in updates.items():
         setattr(cliente, field, value)
 
+    if cliente.frecuencia_pago == "quincenal":
+        try:
+            d1, d2 = normalize_quincenal_days(cliente.dia_pago_1, cliente.dia_pago_2)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        cliente.dia_pago_1 = d1
+        cliente.dia_pago_2 = d2
+    else:
+        cliente.dia_pago_2 = None
+
     db.commit()
     db.refresh(cliente)
     return cliente
@@ -106,6 +121,14 @@ def get_cliente_resumen(cliente_id: int, db: Session = Depends(get_db)) -> Clien
     total_comprado, total_pagado, saldo_pendiente = get_client_totals(db, cliente.id)
     hoy = date.today()
     estado = compute_estado_pago(saldo_pendiente, cliente.proxima_fecha_pago, hoy)
+    pagos_atrasados, fechas_atrasadas = calcular_pagos_atrasados(
+        saldo_pendiente,
+        cliente.proxima_fecha_pago,
+        cliente.frecuencia_pago,
+        cliente.dia_pago_1,
+        cliente.dia_pago_2,
+        hoy,
+    )
 
     compras_db = list(
         db.scalars(
@@ -153,11 +176,15 @@ def get_cliente_resumen(cliente_id: int, db: Session = Depends(get_db)) -> Clien
     recordatorios = [RecordatorioLogRead.model_validate(r) for r in recordatorios_db]
 
     whatsapp_enviado = any(
-        r.canal == "whatsapp" and r.fecha_cobro_objetivo == cliente.proxima_fecha_pago
+        r.canal == "whatsapp"
+        and r.tipo == "recordatorio_pago"
+        and r.fecha_cobro_objetivo == cliente.proxima_fecha_pago
         for r in recordatorios_db
     )
     push_enviado = any(
-        r.canal == "push" and r.fecha_cobro_objetivo == cliente.proxima_fecha_pago
+        r.canal == "push"
+        and r.tipo == "recordatorio_pago"
+        and r.fecha_cobro_objetivo == cliente.proxima_fecha_pago
         for r in recordatorios_db
     )
 
@@ -168,6 +195,8 @@ def get_cliente_resumen(cliente_id: int, db: Session = Depends(get_db)) -> Clien
         saldo_pendiente=saldo_pendiente,
         estado_pago=estado,
         es_pago_hoy=(saldo_pendiente > ZERO and cliente.proxima_fecha_pago == hoy),
+        pagos_atrasados=pagos_atrasados,
+        fechas_atrasadas=fechas_atrasadas,
         whatsapp_enviado_actual=whatsapp_enviado,
         push_enviado_actual=push_enviado,
         compras=compras,
@@ -181,14 +210,20 @@ def get_cliente_resumen(cliente_id: int, db: Session = Depends(get_db)) -> Clien
     response_model=RecordatorioLogRead,
     status_code=status.HTTP_201_CREATED,
 )
-def log_whatsapp_reminder(cliente_id: int, db: Session = Depends(get_db)) -> RecordatorioLog:
+def log_whatsapp_reminder(
+    cliente_id: int,
+    payload: WhatsappRecordatorioRequest | None = Body(default=None),
+    db: Session = Depends(get_db),
+) -> RecordatorioLog:
     cliente = db.get(Cliente, cliente_id)
     if not cliente:
         raise HTTPException(status_code=404, detail="Cliente no encontrado.")
 
+    tipo = payload.tipo if payload else "recordatorio_pago"
     log_entry = RecordatorioLog(
         cliente_id=cliente.id,
         canal="whatsapp",
+        tipo=tipo,
         fecha_cobro_objetivo=cliente.proxima_fecha_pago,
     )
     db.add(log_entry)

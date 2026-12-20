@@ -26,6 +26,7 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
     settings = get_settings()
     hoy = today or date.today()
 
+    # Covers all active clients whose due cut falls today (day 1, day 16, custom, or monthly) or earlier
     clientes_activos = list(
         db.scalars(
             select(Cliente)
@@ -68,11 +69,22 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
             if cliente.monto_abono_pactado and cliente.monto_abono_pactado > ZERO
             else ""
         )
-        estado_label = "Pago hoy" if cliente.proxima_fecha_pago == hoy else "Pago vencido"
+        if cliente.es_pago_hoy:
+            estado_label = "Toca pagar hoy"
+            atraso_txt = ""
+        else:
+            estado_label = "Pago vencido"
+            atraso_txt = (
+                f" ({cliente.pagos_atrasados} "
+                f"{'pago atrasado' if cliente.pagos_atrasados == 1 else 'pagos atrasados'})"
+                if cliente.pagos_atrasados > 0
+                else ""
+            )
+
         payload = json.dumps(
             {
                 "title": f"JoyaPlus+ · {estado_label}: {cliente.nombre}",
-                "body": f"Saldo pendiente: {format_mxn(cliente.saldo_pendiente)}.{abono_txt}",
+                "body": f"Saldo pendiente: {format_mxn(cliente.saldo_pendiente)}{atraso_txt}.{abono_txt}",
                 "url": f"/clientes/{cliente.id}",
                 "cliente_id": cliente.id,
                 "tag": f"joyaplus-cobro-{cliente.id}-{cliente.proxima_fecha_pago.isoformat()}",
@@ -109,6 +121,7 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
             log_entry = RecordatorioLog(
                 cliente_id=cliente.id,
                 canal="push",
+                tipo="recordatorio_pago",
                 fecha_cobro_objetivo=cliente.proxima_fecha_pago,
             )
             db.add(log_entry)

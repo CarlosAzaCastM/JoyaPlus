@@ -5,12 +5,16 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.services.payment_schedule import normalize_quincenal_days
 
 FrecuenciaPago = Literal["quincenal", "mensual"]
 MetodoPago = Literal["efectivo", "transferencia", "tarjeta", "otro"]
 CanalRecordatorio = Literal["push", "whatsapp"]
+TipoRecordatorio = Literal["recordatorio_pago", "historial_pagos"]
 EstadoPagoCliente = Literal["al_corriente", "proximo", "vencido", "liquidado"]
+PrimerPagoModo = Literal["mantener", "siguiente_corte", "manual"]
 
 
 def normalize_phone_mx(value: str) -> str:
@@ -36,6 +40,8 @@ class ClienteBase(BaseModel):
     lugar: str | None = Field(default=None, max_length=200)
     telefono: str = Field(..., min_length=10, max_length=30)
     frecuencia_pago: FrecuenciaPago
+    dia_pago_1: int | None = Field(default=None, ge=1, le=31)
+    dia_pago_2: int | None = Field(default=None, ge=1, le=31)
     proxima_fecha_pago: date
     monto_abono_pactado: Decimal | None = Field(default=None, ge=Decimal("0"))
     notas: str | None = None
@@ -66,6 +72,16 @@ class ClienteBase(BaseModel):
     def round_abono(cls, v: Decimal | None) -> Decimal | None:
         return quantize_money(v)
 
+    @model_validator(mode="after")
+    def normalize_schedule_days(self) -> ClienteBase:
+        if self.frecuencia_pago == "quincenal":
+            d1, d2 = normalize_quincenal_days(self.dia_pago_1, self.dia_pago_2)
+            self.dia_pago_1 = d1
+            self.dia_pago_2 = d2
+        else:
+            self.dia_pago_2 = None
+        return self
+
 
 class ClienteCreate(ClienteBase):
     pass
@@ -76,6 +92,8 @@ class ClienteUpdate(BaseModel):
     lugar: str | None = Field(default=None, max_length=200)
     telefono: str | None = Field(default=None, min_length=10, max_length=30)
     frecuencia_pago: FrecuenciaPago | None = None
+    dia_pago_1: int | None = Field(default=None, ge=1, le=31)
+    dia_pago_2: int | None = Field(default=None, ge=1, le=31)
     proxima_fecha_pago: date | None = None
     monto_abono_pactado: Decimal | None = Field(default=None, ge=Decimal("0"))
     notas: str | None = None
@@ -112,6 +130,8 @@ class ClienteRead(BaseModel):
     lugar: str | None
     telefono: str
     frecuencia_pago: FrecuenciaPago
+    dia_pago_1: int | None
+    dia_pago_2: int | None
     proxima_fecha_pago: date
     monto_abono_pactado: Decimal | None
     notas: str | None
@@ -125,6 +145,8 @@ class ClienteConSaldo(ClienteRead):
     saldo_pendiente: Decimal
     estado_pago: EstadoPagoCliente
     es_pago_hoy: bool
+    pagos_atrasados: int
+    fechas_atrasadas: list[date]
     whatsapp_enviado_actual: bool
     push_enviado_actual: bool
 
@@ -233,6 +255,9 @@ class CompraCreateRequest(BaseModel):
     fecha_compra: date = Field(default_factory=date.today)
     notas: str | None = None
     items: list[CompraItemInput] | None = None
+    primer_pago_modo: PrimerPagoModo = "mantener"
+    proxima_fecha_pago_manual: date | None = None
+    forzar_actualizar_fecha_vencida: bool = False
 
 
 class CompraRead(BaseModel):
@@ -269,6 +294,18 @@ class PagoCreate(BaseModel):
         return v.quantize(Decimal("0.01"))
 
 
+class PagoUpdate(BaseModel):
+    monto: Decimal | None = Field(default=None, gt=Decimal("0"))
+    fecha_pago: date | None = None
+    metodo: MetodoPago | None = None
+    notas: str | None = None
+
+    @field_validator("monto")
+    @classmethod
+    def round_monto(cls, v: Decimal | None) -> Decimal | None:
+        return quantize_money(v)
+
+
 class PagoRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -293,12 +330,17 @@ class PagoCreateResponse(BaseModel):
 # --- Recordatorios ---
 
 
+class WhatsappRecordatorioRequest(BaseModel):
+    tipo: TipoRecordatorio = "recordatorio_pago"
+
+
 class RecordatorioLogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     cliente_id: int
     canal: CanalRecordatorio
+    tipo: TipoRecordatorio
     fecha_cobro_objetivo: date
     enviado_at: datetime
 
@@ -310,6 +352,8 @@ class ClienteResumenResponse(BaseModel):
     saldo_pendiente: Decimal
     estado_pago: EstadoPagoCliente
     es_pago_hoy: bool
+    pagos_atrasados: int
+    fechas_atrasadas: list[date]
     whatsapp_enviado_actual: bool
     push_enviado_actual: bool
     compras: list[CompraRead]
@@ -334,6 +378,8 @@ class DashboardResponse(BaseModel):
     total_cobrado_mes: Decimal
     clientes_activos: int
     pagos_vencidos_count: int
+    clientes_con_atraso_count: int
+    total_pagos_atrasados: int
     pagos_hoy_count: int
     pagos_proximos_count: int
     clientes_por_cobrar: list[ClienteConSaldo]

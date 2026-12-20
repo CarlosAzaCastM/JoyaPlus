@@ -42,6 +42,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardResponse:
     total_cobrado_mes = Decimal(cobrado_mes_raw or ZERO).quantize(Decimal("0.01"))
 
     pagos_vencidos_count = sum(1 for c in enriched if c.estado_pago == "vencido")
+    clientes_con_atraso_count = sum(1 for c in enriched if c.pagos_atrasados > 0)
+    total_pagos_atrasados = sum(c.pagos_atrasados for c in enriched)
     pagos_hoy_count = sum(1 for c in enriched if c.es_pago_hoy)
     pagos_proximos_count = sum(
         1 for c in enriched if c.estado_pago == "proximo" and not c.es_pago_hoy
@@ -86,6 +88,8 @@ def get_dashboard(db: Session = Depends(get_db)) -> DashboardResponse:
         total_cobrado_mes=total_cobrado_mes,
         clientes_activos=len(enriched),
         pagos_vencidos_count=pagos_vencidos_count,
+        clientes_con_atraso_count=clientes_con_atraso_count,
+        total_pagos_atrasados=total_pagos_atrasados,
         pagos_hoy_count=pagos_hoy_count,
         pagos_proximos_count=pagos_proximos_count,
         clientes_por_cobrar=clientes_por_cobrar,

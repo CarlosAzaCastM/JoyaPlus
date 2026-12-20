@@ -33,6 +33,18 @@ class Cliente(Base):
             "monto_abono_pactado IS NULL OR monto_abono_pactado >= 0",
             name="ck_clientes_monto_abono_pactado",
         ),
+        CheckConstraint(
+            "dia_pago_1 IS NULL OR (dia_pago_1 >= 1 AND dia_pago_1 <= 31)",
+            name="ck_clientes_dia_pago_1",
+        ),
+        CheckConstraint(
+            "dia_pago_2 IS NULL OR (dia_pago_2 >= 1 AND dia_pago_2 <= 31)",
+            name="ck_clientes_dia_pago_2",
+        ),
+        CheckConstraint(
+            "NOT (dia_pago_1 IS NOT NULL AND dia_pago_2 IS NOT NULL AND dia_pago_1 = dia_pago_2)",
+            name="ck_clientes_dias_pago_distintos",
+        ),
         Index("ix_clientes_proxima_fecha_pago", "proxima_fecha_pago"),
     )
 
@@ -41,6 +53,8 @@ class Cliente(Base):
     lugar: Mapped[str | None] = mapped_column(String(200), nullable=True)
     telefono: Mapped[str] = mapped_column(String(20), nullable=False)
     frecuencia_pago: Mapped[str] = mapped_column(String(20), nullable=False)
+    dia_pago_1: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dia_pago_2: Mapped[int | None] = mapped_column(Integer, nullable=True)
     proxima_fecha_pago: Mapped[date] = mapped_column(Date, nullable=False)
     monto_abono_pactado: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     notas: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -175,6 +189,10 @@ class RecordatorioLog(Base):
             "canal IN ('push', 'whatsapp')",
             name="ck_recordatorios_log_canal",
         ),
+        CheckConstraint(
+            "tipo IN ('recordatorio_pago', 'historial_pagos')",
+            name="ck_recordatorios_log_tipo",
+        ),
         Index(
             "ix_recordatorios_cliente_canal_fecha",
             "cliente_id",
@@ -186,7 +204,7 @@ class RecordatorioLog(Base):
             "cliente_id",
             "fecha_cobro_objetivo",
             unique=True,
-            postgresql_where=text("canal = 'push'"),
+            postgresql_where=text("canal = 'push' AND tipo = 'recordatorio_pago'"),
         ),
     )
 
@@ -195,6 +213,12 @@ class RecordatorioLog(Base):
         Integer, ForeignKey("clientes.id", ondelete="CASCADE"), nullable=False
     )
     canal: Mapped[str] = mapped_column(String(20), nullable=False)
+    tipo: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        server_default=text("'recordatorio_pago'"),
+        default="recordatorio_pago",
+    )
     fecha_cobro_objetivo: Mapped[date] = mapped_column(Date, nullable=False)
     enviado_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
