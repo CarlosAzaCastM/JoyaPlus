@@ -35,15 +35,17 @@ registerRoute(
   })
 );
 
-// CacheFirst: Static images and jewelry thumbnails
+// CacheFirst: Immutable product images served via backend S3 proxy or external URLs
 registerRoute(
-  ({ request }) => request.destination === "image",
+  ({ request, url }) =>
+    request.destination === "image" ||
+    url.pathname.startsWith("/api/media/productos/"),
   new CacheFirst({
     cacheName: "joyaplus-images-v1",
     plugins: [
       new CacheableResponsePlugin({ statuses: [0, 200] }),
       new ExpirationPlugin({
-        maxEntries: 80,
+        maxEntries: 100,
         maxAgeSeconds: 60 * 60 * 24 * 30,
       }),
     ],
@@ -52,7 +54,10 @@ registerRoute(
 
 // NetworkFirst: GET requests to /api/* (supports offline read fallback)
 registerRoute(
-  ({ request, url }) => request.method === "GET" && url.pathname.startsWith("/api/"),
+  ({ request, url }) =>
+    request.method === "GET" &&
+    url.pathname.startsWith("/api/") &&
+    !url.pathname.startsWith("/api/media/"),
   new NetworkFirst({
     cacheName: "joyaplus-api-v1",
     networkTimeoutSeconds: 5,

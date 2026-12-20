@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.routers import clientes, dashboard, operaciones, productos, push
+from app.routers import clientes, dashboard, media, operaciones, productos, push
 
 settings = get_settings()
 
@@ -30,6 +30,7 @@ app.include_router(clientes.router)
 app.include_router(productos.router)
 app.include_router(operaciones.router)
 app.include_router(push.router)
+app.include_router(media.router)
 
 
 @app.get("/api/health", tags=["Health"])

@@ -1,5 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from "react";
+import { ImagePlus, Link2, Loader2, Trash2, Upload } from "lucide-react";
 import { Sheet } from "../ui/Sheet";
+import { ProductThumb } from "../ui/ProductThumb";
 import { useToast } from "../ui/Toast";
 import { api } from "../../lib/api";
 import { formatMoney, toNumber } from "../../lib/format";
@@ -12,6 +20,9 @@ interface ProductoFormSheetProps {
   onSaved: () => void;
 }
 
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 export function ProductoFormSheet({
   open,
   onClose,
@@ -20,11 +31,17 @@ export function ProductoFormSheet({
 }: ProductoFormSheetProps) {
   const { notify } = useToast();
   const isEditing = Boolean(producto);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [precio, setPrecio] = useState("");
+  const [imagenMode, setImagenMode] = useState<"upload" | "url">("upload");
   const [imagenUrl, setImagenUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
   const [stock, setStock] = useState("");
   const [motivoPrecio, setMotivoPrecio] = useState("");
   const [saving, setSaving] = useState(false);
@@ -33,18 +50,24 @@ export function ProductoFormSheet({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setUploadError(null);
     setMotivoPrecio("");
     if (producto) {
       setNombre(producto.nombre);
       setDescripcion(producto.descripcion ?? "");
       setPrecio(producto.precio_actual);
-      setImagenUrl(producto.imagen_url ?? "");
+      const existingUrl = producto.imagen_url ?? "";
+      setImagenUrl(existingUrl);
+      setImagenMode(
+        existingUrl && !existingUrl.startsWith("/api/media/") ? "url" : "upload"
+      );
       setStock(producto.stock !== null ? String(producto.stock) : "");
     } else {
       setNombre("");
       setDescripcion("");
       setPrecio("");
       setImagenUrl("");
+      setImagenMode("upload");
       setStock("");
     }
   }, [open, producto]);
@@ -53,6 +76,43 @@ export function ProductoFormSheet({
     Boolean(producto) &&
     precio.trim() !== "" &&
     Math.abs(toNumber(precio) - toNumber(producto?.precio_actual)) > 0.001;
+
+  async function processFile(file: File | undefined) {
+    if (!file) return;
+    setUploadError(null);
+
+    if (!ALLOWED_TYPES.has(file.type)) {
+      setUploadError("Formato no compatible. Selecciona una imagen JPG, PNG o WebP.");
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setUploadError("La imagen supera el máximo de 5 MB.");
+      return;
+    }
+
+    setUploadingImage(true);
+    try {
+      const res = await api.uploadProductoImagen(file);
+      setImagenUrl(res.imagen_url);
+      notify("Imagen subida correctamente.");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "No se pudo subir la imagen."
+      );
+    } finally {
+      setUploadingImage(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragOver(false);
+    const file = event.dataTransfer.files?.[0];
+    void processFile(file);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -195,18 +255,146 @@ export function ProductoFormSheet({
               </div>
             ) : null}
 
-            <div>
-              <label htmlFor="prod-img" className="block text-xs font-medium text-foreground-muted">
-                URL de imagen externa (opcional)
-              </label>
-              <input
-                id="prod-img"
-                type="url"
-                value={imagenUrl}
-                onChange={(e) => setImagenUrl(e.target.value)}
-                placeholder="https://..."
-                className="mt-1.5 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-              />
+            {/* Dual Image Selector: Upload to Railway S3 Bucket OR Paste External URL */}
+            <div className="space-y-3 rounded-xl border border-border bg-surface-blush/30 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-foreground-muted">
+                  Imagen de la pieza (opcional)
+                </span>
+                <div className="inline-flex rounded-lg border border-border bg-background p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImagenMode("upload");
+                      setUploadError(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      imagenMode === "upload"
+                        ? "bg-surface text-primary shadow-xs"
+                        : "text-foreground-muted hover:text-foreground"
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Subir imagen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImagenMode("url");
+                      setUploadError(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      imagenMode === "url"
+                        ? "bg-surface text-primary shadow-xs"
+                        : "text-foreground-muted hover:text-foreground"
+                    }`}
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    Pegar URL
+                  </button>
+                </div>
+              </div>
+
+              {imagenMode === "upload" ? (
+                <div className="space-y-2.5">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => void processFile(e.target.files?.[0])}
+                    className="hidden"
+                  />
+
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOver(true);
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={handleDrop}
+                    onClick={() => {
+                      if (!uploadingImage) fileInputRef.current?.click();
+                    }}
+                    className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition-colors ${
+                      dragOver
+                        ? "border-primary bg-primary-soft/50"
+                        : "border-border-strong bg-surface hover:border-primary/60"
+                    }`}
+                  >
+                    {uploadingImage ? (
+                      <div className="flex items-center gap-2 text-xs font-medium text-primary">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Subiendo imagen...
+                      </div>
+                    ) : (
+                      <>
+                        <ImagePlus className="h-5 w-5 text-primary" strokeWidth={1.65} />
+                        <p className="mt-1.5 text-xs font-medium text-foreground">
+                          Toca para elegir de galería/cámara o arrastra aquí
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-foreground-subtle">
+                          JPG, PNG o WebP · Máximo 5 MB
+                        </p>
+                      </>
+                    )}
+                  </div>
+
+                  {uploadError ? (
+                    <p className="text-xs text-status-danger">{uploadError}</p>
+                  ) : null}
+                </div>
+              ) : (
+                <div>
+                  <input
+                    id="prod-img"
+                    type="url"
+                    value={imagenUrl}
+                    onChange={(e) => setImagenUrl(e.target.value)}
+                    placeholder="https://ejemplo.com/foto-joya.jpg"
+                    className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {imagenUrl.trim() ? (
+                <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-2.5">
+                  <ProductThumb
+                    src={imagenUrl}
+                    alt={nombre || "Vista previa"}
+                    className="h-16 w-16"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-foreground">
+                      Vista previa lista
+                    </p>
+                    <p className="truncate text-[11px] text-foreground-subtle">
+                      {imagenUrl.startsWith("/api/media/")
+                        ? "Almacenada en JoyaPlus+ Bucket"
+                        : imagenUrl}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      {imagenMode === "upload" ? (
+                        <button
+                          type="button"
+                          disabled={uploadingImage}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="text-xs font-medium text-primary hover:underline"
+                        >
+                          Cambiar foto
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setImagenUrl("")}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-status-danger hover:underline"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div>
@@ -235,7 +423,7 @@ export function ProductoFormSheet({
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploadingImage}
             className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
           >
             {saving

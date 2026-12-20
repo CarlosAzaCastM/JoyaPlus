@@ -70,6 +70,12 @@ Todos los importes monetarios utilizan `NUMERIC(12,2)` / `Decimal` y las bajas d
 | `VAPID_PUBLIC_KEY` | Llave pública VAPID (Base64 URL-safe) | `BEl62i...` |
 | `VAPID_PRIVATE_KEY` | Llave privada VAPID (Base64 URL-safe o PEM) | `...` |
 | `VAPID_SUBJECT` | Contacto administrativo VAPID | `mailto:soporte@joyaplus.com` |
+| `S3_ENDPOINT_URL` | Endpoint S3 del Railway Bucket | `https://t3.storageapi.dev` |
+| `S3_REGION` | Región S3 (`auto` en Railway) | `auto` |
+| `S3_BUCKET_NAME` | Nombre del bucket de imágenes | `mi-bucket` |
+| `S3_ACCESS_KEY_ID` | Access Key ID del bucket | `tid_...` |
+| `S3_SECRET_ACCESS_KEY` | Secret Access Key del bucket | `tsec_...` |
+| `S3_PUBLIC_BASE_URL` | *(Opcional)* Solo si el bucket es público; si se deja vacío, FastAPI sirve las fotos mediante `/api/media/productos/{filename}` | `` |
 
 #### Cómo generar llaves VAPID propias para producción
 

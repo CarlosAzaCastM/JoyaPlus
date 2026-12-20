@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     VAPID_PRIVATE_KEY: str = ""
     VAPID_SUBJECT: str = "mailto:soporte@joyaplus.com"
 
+    # S3-compatible object storage (Railway Bucket)
+    S3_ENDPOINT_URL: str = ""
+    S3_REGION: str = "auto"
+    S3_BUCKET_NAME: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_PUBLIC_BASE_URL: str = ""
+
     @field_validator("DATABASE_URL")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
@@ -33,6 +41,15 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         origins = [item.strip() for item in self.CORS_ORIGINS.split(",") if item.strip()]
         return origins or ["http://localhost:5173"]
+
+    @property
+    def s3_configured(self) -> bool:
+        return bool(
+            self.S3_ENDPOINT_URL
+            and self.S3_BUCKET_NAME
+            and self.S3_ACCESS_KEY_ID
+            and self.S3_SECRET_ACCESS_KEY
+        )
 
 
 @lru_cache

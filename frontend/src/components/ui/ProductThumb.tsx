@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import isotipoUrl from "../../assets/joyaplus-isotipo.svg";
+import { resolveMediaUrl } from "../../lib/api";
 
 interface ProductThumbProps {
   src: string | null | undefined;
@@ -8,9 +9,14 @@ interface ProductThumbProps {
 }
 
 export function ProductThumb({ src, alt, className = "h-14 w-14" }: ProductThumbProps) {
+  const resolved = resolveMediaUrl(src);
   const [failed, setFailed] = useState(false);
 
-  if (!src || failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [resolved]);
+
+  if (!resolved || failed) {
     return (
       <div
         className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-blush/70 ${className}`}
@@ -28,7 +34,7 @@ export function ProductThumb({ src, alt, className = "h-14 w-14" }: ProductThumb
 
   return (
     <img
-      src={src}
+      src={resolved}
       alt={alt}
       loading="lazy"
       decoding="async"
