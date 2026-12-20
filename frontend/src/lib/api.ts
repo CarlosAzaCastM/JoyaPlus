@@ -189,8 +189,11 @@ export const api = {
       body: JSON.stringify({ endpoint }),
     }),
 
-  checkDuePaymentsPush: () =>
+  checkDuePaymentsPush: (cronSecret: string) =>
     request<PushCheckDueResponse>("/api/push/check-due-payments", {
       method: "POST",
+      headers: cronSecret.trim()
+        ? { "X-Cron-Secret": cronSecret.trim() }
+        : undefined,
     }),
 };

@@ -1,0 +1,32 @@
+name: Daily Push Due Payments Reminder
+
+on:
+  schedule:
+    # 9:00 AM Aguascalientes (UTC-6 todo el año) = 15:00 UTC
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+
+jobs:
+  check-due-payments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Trigger protected check-due-payments endpoint
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Error: BACKEND_URL y CRON_SECRET deben estar configurados en GitHub Secrets."
+            exit 1
+          fi
+
+          BASE_URL="${BACKEND_URL%/}"
+          echo "Ejecutando chequeo diario de pagos pendientes..."
+          RESPONSE=$(curl --silent --show-error --fail-with-body \
+            -X POST "${BASE_URL}/api/push/check-due-payments" \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            -H "Accept: application/json")
+
+          echo "Resultado: ${RESPONSE}"

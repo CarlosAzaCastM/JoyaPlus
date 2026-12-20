@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+import hmac
+import os
+
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,6 +19,23 @@ from app.schemas.crm import (
 from app.services.push import check_and_send_due_payment_pushes
 
 router = APIRouter(prefix="/api/push", tags=["Push Notifications"])
+
+
+def verify_cron_secret(
+    x_cron_secret: str | None = Header(default=None, alias="X-Cron-Secret"),
+) -> None:
+    expected = (os.getenv("CRON_SECRET") or get_settings().CRON_SECRET or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="CRON_SECRET no está configurada en el servidor.",
+        )
+
+    if not x_cron_secret or not hmac.compare_digest(x_cron_secret, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Header X-Cron-Secret inválido o ausente.",
+        )
 
 
 @router.get("/vapid-public-key")
@@ -81,6 +101,10 @@ def unsubscribe_push(
     return {"deleted": True, "message": "Suscripción Web Push eliminada."}
 
 
-@router.post("/check-due-payments", response_model=PushCheckDueResponse)
+@router.post(
+    "/check-due-payments",
+    response_model=PushCheckDueResponse,
+    dependencies=[Depends(verify_cron_secret)],
+)
 def trigger_due_payments_push(db: Session = Depends(get_db)) -> PushCheckDueResponse:
     return check_and_send_due_payment_pushes(db)

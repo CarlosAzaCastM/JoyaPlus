@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     S3_SECRET_ACCESS_KEY: str = ""
     S3_PUBLIC_BASE_URL: str = ""
 
+    # Shared secret for scheduled push cron endpoint (header X-Cron-Secret)
+    CRON_SECRET: str = ""
+
     @field_validator("DATABASE_URL")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

@@ -1,23 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Bell,
   BellOff,
   CheckCircle2,
+  KeyRound,
   Send,
   Server,
   ShieldAlert,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import { usePushNotifications } from "../hooks/usePushNotifications";
 import { useToast } from "../components/ui/Toast";
 import type { PushCheckDueResponse } from "../types/crm";
+
+const SESSION_CRON_KEY = "joyaplus_cron_secret_session";
 
 export default function AjustesPage() {
   const { notify } = useToast();
   const push = usePushNotifications();
 
+  const [cronSecret, setCronSecret] = useState<string>(() => {
+    try {
+      return window.sessionStorage.getItem(SESSION_CRON_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [checkingDue, setCheckingDue] = useState(false);
   const [dueResult, setDueResult] = useState<PushCheckDueResponse | null>(null);
+  const [dueError, setDueError] = useState<string | null>(null);
+
   const [health, setHealth] = useState<{
     status: string;
     database: string;
@@ -36,6 +48,20 @@ export default function AjustesPage() {
       );
   }, []);
 
+  function handleCronSecretChange(value: string) {
+    setCronSecret(value);
+    setDueError(null);
+    try {
+      if (value) {
+        window.sessionStorage.setItem(SESSION_CRON_KEY, value);
+      } else {
+        window.sessionStorage.removeItem(SESSION_CRON_KEY);
+      }
+    } catch {
+      // sessionStorage unavailable; keep in memory only
+    }
+  }
+
   async function handleTogglePush() {
     if (push.subscribed) {
       const ok = await push.disable();
@@ -46,23 +72,39 @@ export default function AjustesPage() {
     }
   }
 
-  async function handleCheckDuePayments() {
+  async function handleCheckDuePayments(e: FormEvent) {
+    e.preventDefault();
+    setDueError(null);
+    setDueResult(null);
+
+    if (!cronSecret.trim()) {
+      setDueError("Ingresa la llave X-Cron-Secret para autorizar la verificación.");
+      return;
+    }
+
     setCheckingDue(true);
     try {
-      const res = await api.checkDuePaymentsPush();
+      const res = await api.checkDuePaymentsPush(cronSecret);
       setDueResult(res);
       notify(
-        res.clientes_notificados > 0
-          ? `Se enviaron ${res.clientes_notificados} recordatorio(s) push.`
+        res.notificaciones_enviadas > 0
+          ? `Se enviaron ${res.notificaciones_enviadas} recordatorio(s) push.`
           : "Verificación completada sin envíos nuevos."
       );
     } catch (err) {
-      notify(
-        err instanceof Error
-          ? err.message
-          : "No se pudo ejecutar la verificación de cobros.",
-        "error"
-      );
+      if (err instanceof ApiError && err.status === 401) {
+        const msg =
+          "Acceso denegado (401): la llave X-Cron-Secret es incorrecta o no coincide con la configurada en el servidor.";
+        setDueError(msg);
+        notify("Llave X-Cron-Secret inválida (401).", "error");
+      } else {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "No se pudo ejecutar la verificación de cobros.";
+        setDueError(msg);
+        notify(msg, "error");
+      }
     } finally {
       setCheckingDue(false);
     }
@@ -75,7 +117,7 @@ export default function AjustesPage() {
           Configuración y notificaciones
         </h1>
         <p className="mt-1 text-sm text-foreground-muted">
-          Activa avisos Web Push en este dispositivo y dispara revisiones manuales de pagos vencidos o de hoy.
+          Activa avisos Web Push en este dispositivo y realiza pruebas autorizadas del chequeo de pagos pendientes.
         </p>
       </div>
 
@@ -144,48 +186,89 @@ export default function AjustesPage() {
         ) : null}
       </section>
 
-      {/* Manual Trigger for POST /api/push/check-due-payments */}
+      {/* Protected Manual Trigger for POST /api/push/check-due-payments */}
       <section className="rounded-2xl border border-border bg-surface p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1.5">
-            <h2 className="font-editorial text-2xl font-semibold text-foreground">
-              Revisar cobros vencidos y enviar avisos
-            </h2>
-            <p className="max-w-xl text-sm text-foreground-muted">
-              Busca clientes activos con saldo mayor a cero cuya fecha de pago sea hoy o anterior y envía una notificación Push por única vez para esa fecha (con control antiduplicados).
-            </p>
+        <div className="space-y-1.5">
+          <h2 className="font-editorial text-2xl font-semibold text-foreground">
+            Probar chequeo de pagos pendientes
+          </h2>
+          <p className="max-w-xl text-sm text-foreground-muted">
+            Este proceso se ejecuta automáticamente cada mañana vía GitHub Actions y está protegido con{" "}
+            <code className="rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-foreground">
+              X-Cron-Secret
+            </code>
+            . Ingresa la llave solo para pruebas manuales (se conserva únicamente durante esta sesión).
+          </p>
+        </div>
+
+        <form onSubmit={handleCheckDuePayments} className="mt-4 space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label
+                htmlFor="cron-secret-input"
+                className="flex items-center gap-1.5 text-xs font-medium text-foreground-muted"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-champagne" />
+                X-Cron-Secret
+              </label>
+              <input
+                id="cron-secret-input"
+                type="password"
+                autoComplete="off"
+                value={cronSecret}
+                onChange={(e) => handleCronSecretChange(e.target.value)}
+                placeholder="Ingresa tu llave secreta de cron..."
+                className="mt-1.5 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={checkingDue}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-surface-blush/70 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" strokeWidth={1.75} />
+              {checkingDue ? "Verificando..." : "Probar chequeo de pagos pendientes"}
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={checkingDue}
-            onClick={() => void handleCheckDuePayments()}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-primary/30 bg-surface-blush/70 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" strokeWidth={1.75} />
-            {checkingDue ? "Verificando..." : "Ejecutar verificación ahora"}
-          </button>
-        </div>
+          {dueError ? (
+            <div className="flex items-start gap-2 rounded-xl border border-status-danger/25 bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{dueError}</span>
+            </div>
+          ) : null}
+        </form>
 
         {dueResult ? (
           <div className="mt-5 rounded-xl border border-border bg-background p-4 text-sm">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 tabular-nums">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 tabular-nums">
               <div>
-                <p className="text-xs text-foreground-muted">Cobros hoy/vencidos</p>
+                <p className="text-xs text-foreground-muted">Clientes vencidos / hoy</p>
                 <p className="mt-0.5 font-semibold text-foreground">
-                  {dueResult.clientes_vencidos_o_hoy}
+                  {dueResult.clientes_vencidos}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-foreground-muted">Recordatorios enviados</p>
+                <p className="text-xs text-foreground-muted">Notificaciones enviadas</p>
                 <p className="mt-0.5 font-semibold text-primary">
-                  {dueResult.clientes_notificados}
+                  {dueResult.notificaciones_enviadas}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-foreground-muted">Omitidos (ya enviados)</p>
+                <p className="text-xs text-foreground-muted">Omitidos (duplicado)</p>
                 <p className="mt-0.5 font-semibold text-foreground">
                   {dueResult.omitidos_por_duplicado}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-foreground-muted">Errores</p>
+                <p
+                  className={`mt-0.5 font-semibold ${
+                    dueResult.errores > 0 ? "text-status-danger" : "text-status-ok"
+                  }`}
+                >
+                  {dueResult.errores}
                 </p>
               </div>
               <div>
@@ -195,14 +278,6 @@ export default function AjustesPage() {
                 </p>
               </div>
             </div>
-
-            {dueResult.detalle.length > 0 ? (
-              <ul className="mt-3 space-y-1 border-t border-border pt-3 text-xs text-foreground-muted">
-                {dueResult.detalle.map((line, idx) => (
-                  <li key={`${idx}-${line}`}>• {line}</li>
-                ))}
-              </ul>
-            ) : null}
           </div>
         ) : null}
       </section>

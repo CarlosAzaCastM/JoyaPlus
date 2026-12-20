@@ -414,10 +414,10 @@ class PushSubscriptionRead(BaseModel):
 
 
 class PushCheckDueResponse(BaseModel):
-    clientes_vencidos_o_hoy: int
-    clientes_notificados: int
+    clientes_vencidos: int
+    notificaciones_enviadas: int
     dispositivos_enviados: int
+    errores: int
+    omitidos_por_duplicado: int
     suscripciones_activas: int
     suscripciones_eliminadas: int
-    omitidos_por_duplicado: int
-    detalle: list[str]

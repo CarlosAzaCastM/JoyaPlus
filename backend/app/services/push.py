@@ -39,20 +39,21 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
 
     subscriptions = list(db.scalars(select(PushSubscription)).all())
     stale_ids: set[int] = set()
-    clientes_notificados = 0
+    notificaciones_enviadas = 0
     dispositivos_enviados = 0
+    errores = 0
     omitidos_duplicado = 0
-    detalle: list[str] = []
 
     if not settings.VAPID_PUBLIC_KEY or not settings.VAPID_PRIVATE_KEY:
+        logger.error("VAPID keys are not configured; skipping push delivery.")
         return PushCheckDueResponse(
-            clientes_vencidos_o_hoy=len(due_clients),
-            clientes_notificados=0,
+            clientes_vencidos=len(due_clients),
+            notificaciones_enviadas=0,
             dispositivos_enviados=0,
+            errores=len(due_clients),
+            omitidos_por_duplicado=0,
             suscripciones_activas=len(subscriptions),
             suscripciones_eliminadas=0,
-            omitidos_por_duplicado=0,
-            detalle=["Llaves VAPID no configuradas en el servidor."],
         )
 
     for cliente in due_clients:
@@ -61,7 +62,6 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
             continue
 
         if not subscriptions:
-            detalle.append(f"{cliente.nombre}: sin dispositivos suscritos para enviar push.")
             continue
 
         abono_txt = (
@@ -111,11 +111,14 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
                 dispositivos_enviados += 1
             except WebPushException as exc:
                 status_code = exc.response.status_code if exc.response is not None else None
-                logger.warning("WebPush error (%s) for subscription %s: %s", status_code, sub.id, exc)
+                logger.warning("WebPush error (%s) for subscription %s", status_code, sub.id)
                 if status_code in (404, 410):
                     stale_ids.add(sub.id)
-            except Exception as exc:  # pragma: no cover - defensive runtime safeguard
-                logger.exception("Unexpected error sending push to subscription %s: %s", sub.id, exc)
+                else:
+                    errores += 1
+            except Exception:  # pragma: no cover - defensive runtime safeguard
+                logger.exception("Unexpected error sending push to subscription %s", sub.id)
+                errores += 1
 
         if sent_for_client > 0:
             log_entry = RecordatorioLog(
@@ -127,10 +130,7 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
             db.add(log_entry)
             try:
                 db.commit()
-                clientes_notificados += 1
-                detalle.append(
-                    f"{cliente.nombre}: enviado a {sent_for_client} dispositivo(s)."
-                )
+                notificaciones_enviadas += 1
             except IntegrityError:
                 db.rollback()
                 omitidos_duplicado += 1
@@ -142,11 +142,11 @@ def check_and_send_due_payment_pushes(db: Session, today: date | None = None) ->
         db.commit()
 
     return PushCheckDueResponse(
-        clientes_vencidos_o_hoy=len(due_clients),
-        clientes_notificados=clientes_notificados,
+        clientes_vencidos=len(due_clients),
+        notificaciones_enviadas=notificaciones_enviadas,
         dispositivos_enviados=dispositivos_enviados,
+        errores=errores,
+        omitidos_por_duplicado=omitidos_duplicado,
         suscripciones_activas=len(subscriptions) - len(stale_ids),
         suscripciones_eliminadas=len(stale_ids),
-        omitidos_por_duplicado=omitidos_duplicado,
-        detalle=detalle,
     )

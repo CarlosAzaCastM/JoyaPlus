@@ -126,13 +126,13 @@ export interface DashboardData {
 }
 
 export interface PushCheckDueResponse {
-  clientes_vencidos_o_hoy: number;
-  clientes_notificados: number;
+  clientes_vencidos: number;
+  notificaciones_enviadas: number;
   dispositivos_enviados: number;
+  errores: number;
+  omitidos_por_duplicado: number;
   suscripciones_activas: number;
   suscripciones_eliminadas: number;
-  omitidos_por_duplicado: number;
-  detalle: string[];
 }
 
 export interface ClientePayload {

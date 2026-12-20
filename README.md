@@ -76,6 +76,7 @@ Todos los importes monetarios utilizan `NUMERIC(12,2)` / `Decimal` y las bajas d
 | `S3_ACCESS_KEY_ID` | Access Key ID del bucket | `tid_...` |
 | `S3_SECRET_ACCESS_KEY` | Secret Access Key del bucket | `tsec_...` |
 | `S3_PUBLIC_BASE_URL` | *(Opcional)* Solo si el bucket es público; si se deja vacío, FastAPI sirve las fotos mediante `/api/media/productos/{filename}` | `` |
+| `CRON_SECRET` | Llave secreta para autorizar `POST /api/push/check-due-payments` mediante el header `X-Cron-Secret` (generar con `python -c "import secrets; print(secrets.token_urlsafe(32))"`) | `tu_llave_aleatoria_segura` |
 
 #### Cómo generar llaves VAPID propias para producción
 
@@ -131,9 +132,18 @@ Abre `http://localhost:5173`.
 
 ### Backend en Railway
 1. Crea un servicio desde este repositorio con **Root Directory** = `backend`.
-2. Configura las variables de entorno `DATABASE_URL`, `CORS_ORIGINS`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT`.
+2. Configura las variables de entorno `DATABASE_URL`, `CORS_ORIGINS`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `S3_*` y **`CRON_SECRET`**.
 3. Railway detectará `railway.json` / `Procfile` y ejecutará `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-4. *(Opcional)* Programa un Cron Job en Railway que invoque `POST /api/push/check-due-payments` diariamente por la mañana para enviar recordatorios automáticos.
+
+### Automatización diaria de Push con GitHub Actions
+El workflow `.github/workflows/daily-push-cron.yml` ejecuta `POST /api/push/check-due-payments` todos los días a las **9:00 AM hora de Aguascalientes (`0 15 * * *` UTC)** y permite disparo manual desde la pestaña **Actions**.
+
+Para habilitarlo:
+1. En **Railway → Variables** del backend, asegúrate de tener cargada `CRON_SECRET` (sin comillas ni espacios).
+2. En tu repositorio de **GitHub → Settings → Secrets and variables → Actions → New repository secret**, crea dos secretos:
+   - `BACKEND_URL`: URL pública de tu backend en Railway sin barra final (ej. `https://tu-backend.up.railway.app`).
+   - `CRON_SECRET`: exactamente el mismo valor que cargaste en Railway.
+3. Prueba el flujo manualmente desde **GitHub → Actions → Daily Push Due Payments Reminder → Run workflow** y confirma en los logs el conteo JSON devuelto (sin datos personales).
 
 ### Frontend en Cloudflare Pages o Vercel
 - **Root Directory:** `frontend`
