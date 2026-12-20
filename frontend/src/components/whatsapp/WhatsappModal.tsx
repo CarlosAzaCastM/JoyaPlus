@@ -26,12 +26,18 @@ export function WhatsappModal({
   onSent,
 }: WhatsappModalProps) {
   const { notify } = useToast();
-  const [message, setMessage] = useState(() => buildWhatsappReminderText(input));
+  const atrasados = input.pagosAtrasados ?? 0;
+  const [incluirAtraso, setIncluirAtraso] = useState(atrasados > 0);
+  const [message, setMessage] = useState(() =>
+    buildWhatsappReminderText(input, { incluirAtraso: atrasados > 0 })
+  );
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setMessage(buildWhatsappReminderText(input));
+      const defaultInclude = (input.pagosAtrasados ?? 0) > 0;
+      setIncluirAtraso(defaultInclude);
+      setMessage(buildWhatsappReminderText(input, { incluirAtraso: defaultInclude }));
     }
   }, [
     open,
@@ -40,12 +46,18 @@ export function WhatsappModal({
     input.saldoPendiente,
     input.montoAbonoPactado,
     input.proximaFechaPago,
+    input.pagosAtrasados,
   ]);
+
+  function handleToggleAtraso(checked: boolean) {
+    setIncluirAtraso(checked);
+    setMessage(buildWhatsappReminderText(input, { incluirAtraso: checked }));
+  }
 
   async function handleSend() {
     setSending(true);
     try {
-      await api.logWhatsappReminder(clienteId);
+      await api.logWhatsappReminder(clienteId, "recordatorio_pago");
       const url = buildWhatsappUrl(input.telefono, message);
       window.open(url, "_blank", "noopener,noreferrer");
       notify("Recordatorio de WhatsApp registrado.");
@@ -85,6 +97,21 @@ export function WhatsappModal({
           </div>
         </div>
 
+        {atrasados > 0 ? (
+          <label className="mb-4 flex cursor-pointer items-center gap-2.5 rounded-xl border border-status-danger/20 bg-status-danger-bg/60 px-3.5 py-2.5 text-xs text-status-danger">
+            <input
+              type="checkbox"
+              checked={incluirAtraso}
+              onChange={(e) => handleToggleAtraso(e.target.checked)}
+              className="h-4 w-4 rounded accent-primary"
+            />
+            <span className="font-medium">
+              Mencionar en el mensaje los {atrasados}{" "}
+              {atrasados === 1 ? "pago atrasado" : "pagos atrasados"}
+            </span>
+          </label>
+        ) : null}
+
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label
@@ -95,7 +122,9 @@ export function WhatsappModal({
             </label>
             <button
               type="button"
-              onClick={() => setMessage(buildWhatsappReminderText(input))}
+              onClick={() =>
+                setMessage(buildWhatsappReminderText(input, { incluirAtraso }))
+              }
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary-hover"
             >
               <RotateCcw className="h-3.5 w-3.5" />

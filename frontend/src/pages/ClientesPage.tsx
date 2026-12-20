@@ -3,8 +3,13 @@ import { Link } from "react-router-dom";
 import { ChevronRight, MapPin, Plus, Search, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDate, formatMoney, formatPhoneDisplay } from "../lib/format";
+import { describeSchedule } from "../lib/paymentSchedule";
 import type { ClienteConSaldo, EstadoPagoCliente } from "../types/crm";
-import { StatusBadge, WhatsappStatusPill } from "../components/ui/StatusBadge";
+import {
+  OverdueBadge,
+  StatusBadge,
+  WhatsappStatusPill,
+} from "../components/ui/StatusBadge";
 import { ClienteFormSheet } from "../components/clientes/ClienteFormSheet";
 
 const FILTER_OPTIONS: Array<{ value: EstadoPagoCliente | ""; label: string }> = [
@@ -154,6 +159,10 @@ export default function ClientesPage() {
                         {c.nombre}
                       </span>
                       <StatusBadge estado={c.estado_pago} esHoy={c.es_pago_hoy} />
+                      <OverdueBadge
+                        count={c.pagos_atrasados}
+                        fechas={c.fechas_atrasadas}
+                      />
                       <WhatsappStatusPill sent={c.whatsapp_enviado_actual} />
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground-muted">
@@ -164,7 +173,9 @@ export default function ClientesPage() {
                         </span>
                       ) : null}
                       <span className="tabular-nums">{formatPhoneDisplay(c.telefono)}</span>
-                      <span className="capitalize">{c.frecuencia_pago}</span>
+                      <span>
+                        {describeSchedule(c.frecuencia_pago, c.dia_pago_1, c.dia_pago_2)}
+                      </span>
                     </div>
                   </div>
 

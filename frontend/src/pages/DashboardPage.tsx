@@ -11,7 +11,11 @@ import {
 import { api } from "../lib/api";
 import { formatDate, formatMoney, toNumber } from "../lib/format";
 import type { ClienteConSaldo, DashboardData } from "../types/crm";
-import { StatusBadge, WhatsappStatusPill } from "../components/ui/StatusBadge";
+import {
+  OverdueBadge,
+  StatusBadge,
+  WhatsappStatusPill,
+} from "../components/ui/StatusBadge";
 import { ProductThumb } from "../components/ui/ProductThumb";
 import { WhatsappModal } from "../components/whatsapp/WhatsappModal";
 import { ClienteFormSheet } from "../components/clientes/ClienteFormSheet";
@@ -90,7 +94,7 @@ export default function DashboardPage() {
         </div>
       ) : null}
 
-      {/* Signature Focal Element: Editorial Atelier Balance Ledger */}
+      {/* Signature Focal Element: Editorial Balance Ledger */}
       <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-atelier)]">
         <div className="bg-surface-blush/55 px-6 py-6 sm:px-8 sm:py-8">
           <p className="text-sm font-medium text-foreground-muted">
@@ -99,14 +103,19 @@ export default function DashboardPage() {
           <p className="mt-2 font-editorial text-4xl font-semibold tracking-tight text-foreground tabular-nums sm:text-5xl">
             {loading && !data ? "—" : formatMoney(data?.total_por_cobrar)}
           </p>
-          {data && data.pagos_vencidos_count > 0 ? (
+          {data && data.clientes_con_atraso_count > 0 ? (
             <p className="mt-2 text-sm text-status-danger">
-              {data.pagos_vencidos_count}{" "}
-              {data.pagos_vencidos_count === 1
-                ? "cliente presenta pago vencido"
-                : "clientes presentan pagos vencidos"}
+              {data.clientes_con_atraso_count}{" "}
+              {data.clientes_con_atraso_count === 1
+                ? "cliente presenta atraso"
+                : "clientes presentan atraso"}{" "}
+              ({data.total_pagos_atrasados}{" "}
+              {data.total_pagos_atrasados === 1
+                ? "pago atrasado"
+                : "pagos atrasados"}
+              )
               {data.pagos_hoy_count > 0
-                ? ` y ${data.pagos_hoy_count} vencen hoy.`
+                ? ` y ${data.pagos_hoy_count} tienen cobro hoy.`
                 : "."}
             </p>
           ) : data && data.pagos_hoy_count > 0 ? (
@@ -140,7 +149,7 @@ export default function DashboardPage() {
               </span>
               {data ? (
                 <span className="text-xs text-foreground-subtle tabular-nums">
-                  {data.pagos_vencidos_count} vencidos, {data.pagos_hoy_count} hoy,{" "}
+                  {data.clientes_con_atraso_count} con atraso, {data.pagos_hoy_count} hoy,{" "}
                   {data.pagos_proximos_count} próximos
                 </span>
               ) : null}
@@ -210,10 +219,17 @@ export default function DashboardPage() {
                         >
                           {cliente.nombre}
                         </Link>
-                        <StatusBadge
-                          estado={cliente.estado_pago}
-                          esHoy={cliente.es_pago_hoy}
-                        />
+                        {cliente.pagos_atrasados > 0 ? (
+                          <OverdueBadge
+                            count={cliente.pagos_atrasados}
+                            fechas={cliente.fechas_atrasadas}
+                          />
+                        ) : (
+                          <StatusBadge
+                            estado={cliente.estado_pago}
+                            esHoy={cliente.es_pago_hoy}
+                          />
+                        )}
                         <WhatsappStatusPill sent={cliente.whatsapp_enviado_actual} />
                       </div>
                       <p className="text-xs text-foreground-muted tabular-nums">
@@ -339,6 +355,7 @@ export default function DashboardPage() {
             saldoPendiente: waCliente.saldo_pendiente,
             montoAbonoPactado: waCliente.monto_abono_pactado,
             proximaFechaPago: waCliente.proxima_fecha_pago,
+            pagosAtrasados: waCliente.pagos_atrasados,
           }}
           onSent={() => void loadDashboard()}
         />

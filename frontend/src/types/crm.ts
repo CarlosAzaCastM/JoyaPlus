@@ -1,7 +1,9 @@
 export type FrecuenciaPago = "quincenal" | "mensual";
 export type MetodoPago = "efectivo" | "transferencia" | "tarjeta" | "otro";
 export type CanalRecordatorio = "push" | "whatsapp";
+export type TipoRecordatorio = "recordatorio_pago" | "historial_pagos";
 export type EstadoPagoCliente = "al_corriente" | "proximo" | "vencido" | "liquidado";
+export type PrimerPagoModo = "mantener" | "siguiente_corte" | "manual";
 
 export interface Cliente {
   id: number;
@@ -9,6 +11,8 @@ export interface Cliente {
   lugar: string | null;
   telefono: string;
   frecuencia_pago: FrecuenciaPago;
+  dia_pago_1: number | null;
+  dia_pago_2: number | null;
   proxima_fecha_pago: string; // YYYY-MM-DD
   monto_abono_pactado: string | null;
   notas: string | null;
@@ -22,6 +26,8 @@ export interface ClienteConSaldo extends Cliente {
   saldo_pendiente: string;
   estado_pago: EstadoPagoCliente;
   es_pago_hoy: boolean;
+  pagos_atrasados: number;
+  fechas_atrasadas: string[];
   whatsapp_enviado_actual: boolean;
   push_enviado_actual: boolean;
 }
@@ -76,6 +82,7 @@ export interface RecordatorioLog {
   id: number;
   cliente_id: number;
   canal: CanalRecordatorio;
+  tipo: TipoRecordatorio;
   fecha_cobro_objetivo: string;
   enviado_at: string;
 }
@@ -87,6 +94,8 @@ export interface ClienteResumen {
   saldo_pendiente: string;
   estado_pago: EstadoPagoCliente;
   es_pago_hoy: boolean;
+  pagos_atrasados: number;
+  fechas_atrasadas: string[];
   whatsapp_enviado_actual: boolean;
   push_enviado_actual: boolean;
   compras: CompraCliente[];
@@ -108,6 +117,8 @@ export interface DashboardData {
   total_cobrado_mes: string;
   clientes_activos: number;
   pagos_vencidos_count: number;
+  clientes_con_atraso_count: number;
+  total_pagos_atrasados: number;
   pagos_hoy_count: number;
   pagos_proximos_count: number;
   clientes_por_cobrar: ClienteConSaldo[];
@@ -129,6 +140,8 @@ export interface ClientePayload {
   lugar?: string | null;
   telefono: string;
   frecuencia_pago: FrecuenciaPago;
+  dia_pago_1?: number | null;
+  dia_pago_2?: number | null;
   proxima_fecha_pago: string;
   monto_abono_pactado?: number | string | null;
   notas?: string | null;
@@ -150,6 +163,9 @@ export interface CompraPayload {
   plazo_meses?: number | null;
   fecha_compra: string;
   notas?: string | null;
+  primer_pago_modo?: PrimerPagoModo;
+  proxima_fecha_pago_manual?: string | null;
+  forzar_actualizar_fecha_vencida?: boolean;
 }
 
 export interface PagoPayload {
@@ -159,4 +175,10 @@ export interface PagoPayload {
   metodo: MetodoPago;
   notas?: string | null;
   avanzar_fecha_pago: boolean;
+}
+
+export interface UploadImagenResponse {
+  key: string;
+  filename: string;
+  imagen_url: string;
 }

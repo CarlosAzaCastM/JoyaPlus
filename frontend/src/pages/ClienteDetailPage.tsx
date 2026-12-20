@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  AlertTriangle,
   Archive,
   ArrowLeft,
   Bell,
   Calendar,
+  FileText,
   MapPin,
   MessageCircle,
   Pencil,
@@ -23,13 +25,24 @@ import {
   todayIsoDate,
   toNumber,
 } from "../lib/format";
-import type { ClienteResumen, MetodoPago, Producto } from "../types/crm";
-import { StatusBadge, WhatsappStatusPill } from "../components/ui/StatusBadge";
+import { describeSchedule, siguienteFechaPago } from "../lib/paymentSchedule";
+import type {
+  ClienteResumen,
+  MetodoPago,
+  PrimerPagoModo,
+  Producto,
+} from "../types/crm";
+import {
+  OverdueBadge,
+  StatusBadge,
+  WhatsappStatusPill,
+} from "../components/ui/StatusBadge";
 import { Tabs } from "../components/ui/Tabs";
 import { ProductThumb } from "../components/ui/ProductThumb";
 import { useToast } from "../components/ui/Toast";
 import { ClienteFormSheet } from "../components/clientes/ClienteFormSheet";
 import { WhatsappModal } from "../components/whatsapp/WhatsappModal";
+import { WhatsappHistoryModal } from "../components/whatsapp/WhatsappHistoryModal";
 
 export default function ClienteDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -45,6 +58,7 @@ export default function ClienteDetailPage() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [waOpen, setWaOpen] = useState(false);
+  const [waHistoryOpen, setWaHistoryOpen] = useState(false);
 
   // Nueva compra form
   const [productoId, setProductoId] = useState("");
@@ -52,6 +66,9 @@ export default function ClienteDetailPage() {
   const [plazoMeses, setPlazoMeses] = useState("");
   const [fechaCompra, setFechaCompra] = useState(todayIsoDate());
   const [notasCompra, setNotasCompra] = useState("");
+  const [primerPagoModo, setPrimerPagoModo] = useState<PrimerPagoModo>("siguiente_corte");
+  const [primerPagoManual, setPrimerPagoManual] = useState(todayIsoDate());
+  const [forzarCambioVencida, setForzarCambioVencida] = useState(false);
   const [savingCompra, setSavingCompra] = useState(false);
 
   // Nuevo pago form
@@ -61,6 +78,7 @@ export default function ClienteDetailPage() {
   const [notasPago, setNotasPago] = useState("");
   const [avanzarFecha, setAvanzarFecha] = useState(true);
   const [savingPago, setSavingPago] = useState(false);
+  const [pagoError, setPagoError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!Number.isFinite(clienteId) || clienteId <= 0) {
@@ -77,8 +95,18 @@ export default function ClienteDetailPage() {
       ]);
       setResumen(resData);
       setProductos(prodData);
-      if (resData.cliente.monto_abono_pactado && !montoPago) {
-        setMontoPago(resData.cliente.monto_abono_pactado);
+
+      const saldoActual = toNumber(resData.saldo_pendiente);
+      // If client already has active balance, default purchase mode to keeping current date
+      setPrimerPagoModo(saldoActual > 0 ? "mantener" : "siguiente_corte");
+      setForzarCambioVencida(false);
+
+      if (resData.cliente.monto_abono_pactado && saldoActual > 0) {
+        const sugerido = Math.min(
+          toNumber(resData.cliente.monto_abono_pactado),
+          saldoActual
+        );
+        setMontoPago((prev) => (prev ? prev : sugerido.toFixed(2)));
       }
     } catch (err) {
       setError(
@@ -98,9 +126,37 @@ export default function ClienteDetailPage() {
     ? toNumber(selectedProduct.precio_actual) * Math.max(1, Number(cantidad) || 1)
     : 0;
 
+  const saldoNum = toNumber(resumen?.saldo_pendiente);
+  const tieneSaldoVencido =
+    Boolean(resumen) && saldoNum > 0 && (resumen?.pagos_atrasados ?? 0) > 0;
+
+  const siguienteCortePreview = useMemo(() => {
+    if (!resumen) return fechaCompra;
+    return siguienteFechaPago(
+      fechaCompra,
+      resumen.cliente.frecuencia_pago,
+      resumen.cliente.dia_pago_1,
+      resumen.cliente.dia_pago_2
+    );
+  }, [resumen, fechaCompra]);
+
+  const montoIngresado = toNumber(montoPago);
+  const exceedsBalance =
+    montoPago.trim() !== "" && saldoNum > 0 && montoIngresado > saldoNum + 0.0001;
+
   async function handleAddCompra(e: FormEvent) {
     e.preventDefault();
     if (!selectedProduct) return;
+
+    const quiereCambiarFecha = primerPagoModo !== "mantener";
+    if (tieneSaldoVencido && quiereCambiarFecha && !forzarCambioVencida) {
+      notify(
+        "Confirma si deseas reemplazar la fecha vencida actual o mantén la fecha existente.",
+        "error"
+      );
+      return;
+    }
+
     setSavingCompra(true);
     try {
       await api.createCompra({
@@ -110,12 +166,17 @@ export default function ClienteDetailPage() {
         plazo_meses: plazoMeses.trim() ? Number(plazoMeses) : null,
         fecha_compra: fechaCompra,
         notas: notasCompra.trim() || null,
+        primer_pago_modo: primerPagoModo,
+        proxima_fecha_pago_manual:
+          primerPagoModo === "manual" ? primerPagoManual : null,
+        forzar_actualizar_fecha_vencida: forzarCambioVencida,
       });
       notify(`Compra de "${selectedProduct.nombre}" registrada.`);
       setProductoId("");
       setCantidad("1");
       setPlazoMeses("");
       setNotasCompra("");
+      setForzarCambioVencida(false);
       await loadData();
     } catch (err) {
       notify(
@@ -129,12 +190,27 @@ export default function ClienteDetailPage() {
 
   async function handleAddPago(e: FormEvent) {
     e.preventDefault();
-    if (!montoPago || Number(montoPago) <= 0) return;
+    setPagoError(null);
+    if (saldoNum <= 0) {
+      setPagoError("El cliente ya no tiene saldo pendiente.");
+      return;
+    }
+    if (!montoPago || montoIngresado <= 0) {
+      setPagoError("Ingresa un monto mayor a cero.");
+      return;
+    }
+    if (exceedsBalance) {
+      setPagoError(
+        `El monto supera el saldo pendiente actual de ${formatMoney(saldoNum)}.`
+      );
+      return;
+    }
+
     setSavingPago(true);
     try {
       const res = await api.createPago({
         cliente_id: clienteId,
-        monto: Number(montoPago),
+        monto: Number(montoIngresado.toFixed(2)),
         fecha_pago: fechaPago,
         metodo: metodoPago,
         notas: notasPago.trim() || null,
@@ -149,10 +225,10 @@ export default function ClienteDetailPage() {
       setNotasPago("");
       await loadData();
     } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "No se pudo registrar el abono.",
-        "error"
-      );
+      const msg =
+        err instanceof Error ? err.message : "No se pudo registrar el abono.";
+      setPagoError(msg);
+      notify(msg, "error");
     } finally {
       setSavingPago(false);
     }
@@ -202,6 +278,11 @@ export default function ClienteDetailPage() {
   }
 
   const { cliente } = resumen;
+  const scheduleLabel = describeSchedule(
+    cliente.frecuencia_pago,
+    cliente.dia_pago_1,
+    cliente.dia_pago_2
+  );
 
   return (
     <div className="space-y-6 animate-[jp-fade-in_0.22s_ease-out]">
@@ -247,6 +328,10 @@ export default function ClienteDetailPage() {
                 estado={resumen.estado_pago}
                 esHoy={resumen.es_pago_hoy}
               />
+              <OverdueBadge
+                count={resumen.pagos_atrasados}
+                fechas={resumen.fechas_atrasadas}
+              />
               <WhatsappStatusPill
                 sent={resumen.whatsapp_enviado_actual}
                 label="WhatsApp enviado (fecha actual)"
@@ -264,23 +349,33 @@ export default function ClienteDetailPage() {
                   {cliente.lugar}
                 </span>
               ) : null}
-              <span className="inline-flex items-center gap-1.5 capitalize">
+              <span className="inline-flex items-center gap-1.5">
                 <Calendar className="h-4 w-4 text-foreground-subtle" strokeWidth={1.65} />
-                Pago {cliente.frecuencia_pago} · {formatDate(cliente.proxima_fecha_pago)}
+                {scheduleLabel} · Próx. {formatDate(cliente.proxima_fecha_pago)}
               </span>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setWaOpen(true)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-whatsapp px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-whatsapp-hover"
-          >
-            <MessageCircle className="h-4 w-4" strokeWidth={1.85} />
-            {resumen.whatsapp_enviado_actual
-              ? "Reenviar WhatsApp"
-              : "Enviar recordatorio WhatsApp"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+            <button
+              type="button"
+              onClick={() => setWaOpen(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-whatsapp px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-whatsapp-hover"
+            >
+              <MessageCircle className="h-4 w-4" strokeWidth={1.85} />
+              {resumen.whatsapp_enviado_actual
+                ? "Reenviar recordatorio"
+                : "Enviar recordatorio WhatsApp"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setWaHistoryOpen(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface-blush/50"
+            >
+              <FileText className="h-3.5 w-3.5 text-primary" />
+              Enviar historial por WhatsApp
+            </button>
+          </div>
         </div>
 
         {/* Financial Balance Strip */}
@@ -289,9 +384,7 @@ export default function ClienteDetailPage() {
             <p className="text-xs text-foreground-muted">Saldo pendiente</p>
             <p
               className={`mt-1 font-editorial text-2xl font-semibold tabular-nums sm:text-3xl ${
-                toNumber(resumen.saldo_pendiente) > 0
-                  ? "text-primary"
-                  : "text-status-ok"
+                saldoNum > 0 ? "text-primary" : "text-status-ok"
               }`}
             >
               {formatMoney(resumen.saldo_pendiente)}
@@ -347,13 +440,27 @@ export default function ClienteDetailPage() {
                   </dd>
                 </div>
                 <div className="flex justify-between py-2.5">
-                  <dt className="text-foreground-muted">Frecuencia</dt>
-                  <dd className="font-medium capitalize text-foreground">
-                    {cliente.frecuencia_pago}
+                  <dt className="text-foreground-muted">Calendario</dt>
+                  <dd className="font-medium text-foreground">{scheduleLabel}</dd>
+                </div>
+                <div className="flex justify-between py-2.5">
+                  <dt className="text-foreground-muted">Pagos atrasados</dt>
+                  <dd
+                    className={`font-medium tabular-nums ${
+                      resumen.pagos_atrasados > 0
+                        ? "text-status-danger"
+                        : "text-status-ok"
+                    }`}
+                  >
+                    {resumen.pagos_atrasados > 0
+                      ? `${resumen.pagos_atrasados} (${resumen.fechas_atrasadas
+                          .map(formatDate)
+                          .join(", ")})`
+                      : "Al corriente (0)"}
                   </dd>
                 </div>
                 <div className="flex justify-between py-2.5">
-                  <dt className="text-foreground-muted">WhatsApp para cobro actual</dt>
+                  <dt className="text-foreground-muted">Recordatorio WhatsApp actual</dt>
                   <dd className="font-medium text-foreground">
                     {resumen.whatsapp_enviado_actual ? "Enviado" : "Pendiente"}
                   </dd>
@@ -378,40 +485,51 @@ export default function ClienteDetailPage() {
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-champagne" />
                 <h2 className="font-editorial text-xl font-semibold text-foreground">
-                  Últimos recordatorios enviados
+                  Últimos envíos y recordatorios
                 </h2>
               </div>
 
               {resumen.recordatorios.length === 0 ? (
                 <p className="mt-4 text-sm text-foreground-muted">
-                  Aún no se han enviado recordatorios por WhatsApp o Push a este cliente.
+                  Aún no se han enviado recordatorios ni historiales por WhatsApp o Push a este cliente.
                 </p>
               ) : (
                 <ul className="mt-4 divide-y divide-border text-sm">
-                  {resumen.recordatorios.map((rec) => (
-                    <li
-                      key={rec.id}
-                      className="flex items-center justify-between gap-3 py-2.5"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            rec.canal === "whatsapp"
-                              ? "bg-whatsapp-bg text-whatsapp"
-                              : "bg-primary-soft text-primary"
-                          }`}
-                        >
-                          {rec.canal === "whatsapp" ? "WhatsApp" : "Push"}
+                  {resumen.recordatorios.map((rec) => {
+                    const isHistory = rec.tipo === "historial_pagos";
+                    return (
+                      <li
+                        key={rec.id}
+                        className="flex items-center justify-between gap-3 py-2.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                              isHistory
+                                ? "bg-surface-champagne text-champagne-ink"
+                                : rec.canal === "whatsapp"
+                                  ? "bg-whatsapp-bg text-whatsapp"
+                                  : "bg-primary-soft text-primary"
+                            }`}
+                          >
+                            {isHistory
+                              ? "Historial WhatsApp"
+                              : rec.canal === "whatsapp"
+                                ? "Recordatorio WhatsApp"
+                                : "Push"}
+                          </span>
+                          {!isHistory ? (
+                            <span className="text-xs text-foreground-muted tabular-nums">
+                              Cobro: {formatDate(rec.fecha_cobro_objetivo)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="text-xs text-foreground-subtle tabular-nums">
+                          {formatDateTime(rec.enviado_at)}
                         </span>
-                        <span className="text-xs text-foreground-muted tabular-nums">
-                          Cobro: {formatDate(rec.fecha_cobro_objetivo)}
-                        </span>
-                      </div>
-                      <span className="text-xs text-foreground-subtle tabular-nums">
-                        {formatDateTime(rec.enviado_at)}
-                      </span>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -503,6 +621,87 @@ export default function ClienteDetailPage() {
                   />
                 </div>
 
+                {/* First Payment Date Option */}
+                <div className="space-y-2 rounded-xl border border-border bg-surface-blush/35 p-3">
+                  <p className="text-xs font-medium text-foreground">
+                    Fecha del primer / próximo pago
+                  </p>
+                  <div className="space-y-1.5 text-xs">
+                    {saldoNum > 0 ? (
+                      <label className="flex cursor-pointer items-start gap-2">
+                        <input
+                          type="radio"
+                          name="primer-pago-modo"
+                          checked={primerPagoModo === "mantener"}
+                          onChange={() => setPrimerPagoModo("mantener")}
+                          className="mt-0.5 accent-primary"
+                        />
+                        <span className="text-foreground-muted">
+                          Mantener fecha actual ({formatDate(cliente.proxima_fecha_pago)})
+                        </span>
+                      </label>
+                    ) : null}
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="radio"
+                        name="primer-pago-modo"
+                        checked={primerPagoModo === "siguiente_corte"}
+                        onChange={() => setPrimerPagoModo("siguiente_corte")}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span className="text-foreground-muted">
+                        Primer pago en la siguiente quincena / corte:{" "}
+                        <strong className="text-foreground tabular-nums">
+                          {formatDate(siguienteCortePreview)}
+                        </strong>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type="radio"
+                        name="primer-pago-modo"
+                        checked={primerPagoModo === "manual"}
+                        onChange={() => setPrimerPagoModo("manual")}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span className="text-foreground-muted">
+                        Elegir fecha manualmente
+                      </span>
+                    </label>
+                  </div>
+
+                  {primerPagoModo === "manual" ? (
+                    <input
+                      type="date"
+                      required
+                      value={primerPagoManual}
+                      onChange={(e) => setPrimerPagoManual(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground tabular-nums focus:border-primary focus:outline-none"
+                    />
+                  ) : null}
+
+                  {tieneSaldoVencido && primerPagoModo !== "mantener" ? (
+                    <div className="mt-2 rounded-lg border border-status-warn/30 bg-status-warn-bg p-2.5 text-[11px] text-status-warn">
+                      <div className="flex items-start gap-1.5">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          Este cliente tiene saldo vencido desde{" "}
+                          <strong>{formatDate(cliente.proxima_fecha_pago)}</strong>.
+                        </span>
+                      </div>
+                      <label className="mt-2 flex cursor-pointer items-center gap-2 font-medium text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={forzarCambioVencida}
+                          onChange={(e) => setForzarCambioVencida(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-primary"
+                        />
+                        Confirmar reemplazo de la fecha vencida
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+
                 <div>
                   <label htmlFor="comp-notas" className="block text-xs font-medium text-foreground-muted">
                     Notas (opcional)
@@ -584,131 +783,190 @@ export default function ClienteDetailPage() {
               onSubmit={handleAddPago}
               className="rounded-2xl border border-border bg-surface p-5 lg:col-span-5 lg:self-start"
             >
-              <div className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-status-ok" />
-                <h2 className="font-editorial text-xl font-semibold text-foreground">
-                  Registrar abono
-                </h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Wallet className="h-4 w-4 text-status-ok" />
+                  <h2 className="font-editorial text-xl font-semibold text-foreground">
+                    Registrar abono
+                  </h2>
+                </div>
               </div>
 
-              <div className="mt-4 space-y-3.5">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="pago-monto" className="text-xs font-medium text-foreground-muted">
-                      Monto del abono (MXN) *
-                    </label>
-                    <div className="flex gap-2">
-                      {toNumber(cliente.monto_abono_pactado) > 0 ? (
+              {/* Visible current pending balance */}
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-border bg-surface-blush/50 px-3.5 py-2.5 text-sm">
+                <span className="text-xs text-foreground-muted">
+                  Saldo pendiente actual
+                </span>
+                <span
+                  className={`font-semibold tabular-nums ${
+                    saldoNum > 0 ? "text-primary" : "text-status-ok"
+                  }`}
+                >
+                  {formatMoney(resumen.saldo_pendiente)}
+                </span>
+              </div>
+
+              {saldoNum <= 0 ? (
+                <div className="mt-4 rounded-xl border border-status-ok/25 bg-status-ok-bg px-3.5 py-3 text-xs text-status-ok">
+                  Esta cuenta está liquidada. No se pueden registrar más abonos hasta agregar una nueva compra.
+                </div>
+              ) : (
+                <div className="mt-4 space-y-3.5">
+                  {pagoError ? (
+                    <div className="rounded-xl border border-status-danger/25 bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger">
+                      {pagoError}
+                    </div>
+                  ) : null}
+
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="pago-monto" className="text-xs font-medium text-foreground-muted">
+                        Monto del abono (MXN) *
+                      </label>
+                      <div className="flex items-center gap-2.5">
+                        {toNumber(cliente.monto_abono_pactado) > 0 &&
+                        toNumber(cliente.monto_abono_pactado) < saldoNum ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMontoPago(cliente.monto_abono_pactado ?? "");
+                              setPagoError(null);
+                            }}
+                            className="text-[11px] font-medium text-foreground-muted hover:text-primary"
+                          >
+                            Abono pactado
+                          </button>
+                        ) : null}
                         <button
                           type="button"
-                          onClick={() => setMontoPago(cliente.monto_abono_pactado ?? "")}
-                          className="text-[11px] font-medium text-primary hover:underline"
+                          onClick={() => {
+                            setMontoPago(resumen.saldo_pendiente);
+                            setPagoError(null);
+                          }}
+                          className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary hover:text-white"
                         >
-                          Usar pactado
+                          Liquidar todo
                         </button>
-                      ) : null}
-                      {toNumber(resumen.saldo_pendiente) > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => setMontoPago(resumen.saldo_pendiente)}
-                          className="text-[11px] font-medium text-champagne-ink hover:underline"
-                        >
-                          Liquidar saldo
-                        </button>
-                      ) : null}
+                      </div>
+                    </div>
+                    <div className="relative mt-1.5">
+                      <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm text-foreground-subtle">
+                        $
+                      </span>
+                      <input
+                        id="pago-monto"
+                        type="number"
+                        required
+                        min="0.01"
+                        max={saldoNum}
+                        step="0.01"
+                        value={montoPago}
+                        onChange={(e) => {
+                          setMontoPago(e.target.value);
+                          setPagoError(null);
+                        }}
+                        placeholder="0.00"
+                        className={`w-full rounded-xl border bg-background py-2.5 pr-3.5 pl-8 text-sm text-foreground tabular-nums focus:outline-none ${
+                          exceedsBalance
+                            ? "border-status-danger focus:border-status-danger"
+                            : "border-border focus:border-primary"
+                        }`}
+                      />
+                    </div>
+                    {exceedsBalance ? (
+                      <p className="mt-1.5 text-xs font-medium text-status-danger">
+                        El monto supera el saldo pendiente actual de {formatMoney(saldoNum)}.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="pago-fecha" className="block text-xs font-medium text-foreground-muted">
+                        Fecha de pago *
+                      </label>
+                      <input
+                        id="pago-fecha"
+                        type="date"
+                        required
+                        value={fechaPago}
+                        onChange={(e) => setFechaPago(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="pago-metodo" className="block text-xs font-medium text-foreground-muted">
+                        Método *
+                      </label>
+                      <select
+                        id="pago-metodo"
+                        value={metodoPago}
+                        onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+                        className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                      >
+                        <option value="efectivo">Efectivo</option>
+                        <option value="transferencia">Transferencia</option>
+                        <option value="tarjeta">Tarjeta</option>
+                        <option value="otro">Otro</option>
+                      </select>
                     </div>
                   </div>
-                  <div className="relative mt-1">
-                    <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm text-foreground-subtle">
-                      $
-                    </span>
-                    <input
-                      id="pago-monto"
-                      type="number"
-                      required
-                      min="0.01"
-                      step="0.01"
-                      value={montoPago}
-                      onChange={(e) => setMontoPago(e.target.value)}
-                      placeholder="0.00"
-                      className="w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-8 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="pago-fecha" className="block text-xs font-medium text-foreground-muted">
-                      Fecha de pago *
-                    </label>
-                    <input
-                      id="pago-fecha"
-                      type="date"
-                      required
-                      value={fechaPago}
-                      onChange={(e) => setFechaPago(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground tabular-nums focus:border-primary focus:outline-none"
-                    />
-                  </div>
 
                   <div>
-                    <label htmlFor="pago-metodo" className="block text-xs font-medium text-foreground-muted">
-                      Método *
+                    <label htmlFor="pago-notas" className="block text-xs font-medium text-foreground-muted">
+                      Notas / referencia (opcional)
                     </label>
-                    <select
-                      id="pago-metodo"
-                      value={metodoPago}
-                      onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+                    <input
+                      id="pago-notas"
+                      type="text"
+                      value={notasPago}
+                      onChange={(e) => setNotasPago(e.target.value)}
+                      placeholder="Ej. Comprobante BBVA o pago en entrega"
                       className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                    >
-                      <option value="efectivo">Efectivo</option>
-                      <option value="transferencia">Transferencia</option>
-                      <option value="tarjeta">Tarjeta</option>
-                      <option value="otro">Otro</option>
-                    </select>
+                    />
                   </div>
-                </div>
 
-                <div>
-                  <label htmlFor="pago-notas" className="block text-xs font-medium text-foreground-muted">
-                    Notas / referencia (opcional)
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background/70 p-3 text-xs text-foreground-muted">
+                    <input
+                      type="checkbox"
+                      checked={avanzarFecha}
+                      onChange={(e) => setAvanzarFecha(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded accent-primary"
+                    />
+                    <span>
+                      Avanzar automáticamente al siguiente corte ({scheduleLabel}) si queda saldo pendiente.
+                    </span>
                   </label>
-                  <input
-                    id="pago-notas"
-                    type="text"
-                    value={notasPago}
-                    onChange={(e) => setNotasPago(e.target.value)}
-                    placeholder="Ej. Comprobante BBVA o pago en entrega"
-                    className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
+
+                  <button
+                    type="submit"
+                    disabled={savingPago || !montoPago || exceedsBalance || montoIngresado <= 0}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {savingPago ? "Registrando abono..." : "Registrar abono"}
+                  </button>
                 </div>
-
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background/70 p-3 text-xs text-foreground-muted">
-                  <input
-                    type="checkbox"
-                    checked={avanzarFecha}
-                    onChange={(e) => setAvanzarFecha(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded accent-primary"
-                  />
-                  <span>
-                    Avanzar automáticamente la próxima fecha de pago (
-                    {cliente.frecuencia_pago === "quincenal" ? "+15 días" : "+1 mes"}) si queda saldo pendiente.
-                  </span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={savingPago || !montoPago}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-50"
-                >
-                  <Plus className="h-4 w-4" />
-                  {savingPago ? "Registrando..." : "Registrar abono"}
-                </button>
-              </div>
+              )}
             </form>
 
-            {/* Payments List */}
+            {/* Payments List + WhatsApp History Share */}
             <div className="overflow-hidden rounded-2xl border border-border bg-surface lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+                <p className="text-sm font-semibold text-foreground">
+                  Abonos registrados ({resumen.pagos.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setWaHistoryOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-whatsapp/25 bg-whatsapp-bg px-3 py-1.5 text-xs font-semibold text-whatsapp transition-colors hover:bg-whatsapp hover:text-white"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  Enviar historial por WhatsApp
+                </button>
+              </div>
+
               {resumen.pagos.length === 0 ? (
                 <div className="p-10 text-center text-sm text-foreground-muted">
                   Todavía no hay abonos registrados para este cliente.
@@ -761,6 +1019,23 @@ export default function ClienteDetailPage() {
           telefono: cliente.telefono,
           saldoPendiente: resumen.saldo_pendiente,
           montoAbonoPactado: cliente.monto_abono_pactado,
+          proximaFechaPago: cliente.proxima_fecha_pago,
+          pagosAtrasados: resumen.pagos_atrasados,
+        }}
+        onSent={() => void loadData()}
+      />
+
+      <WhatsappHistoryModal
+        open={waHistoryOpen}
+        onClose={() => setWaHistoryOpen(false)}
+        clienteId={cliente.id}
+        input={{
+          nombre: cliente.nombre,
+          telefono: cliente.telefono,
+          pagos: resumen.pagos,
+          totalComprado: resumen.total_comprado,
+          totalPagado: resumen.total_pagado,
+          saldoPendiente: resumen.saldo_pendiente,
           proximaFechaPago: cliente.proxima_fecha_pago,
         }}
         onSent={() => void loadData()}

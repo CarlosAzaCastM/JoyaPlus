@@ -13,10 +13,22 @@ import type {
   ProductoPayload,
   PushCheckDueResponse,
   RecordatorioLog,
+  TipoRecordatorio,
+  UploadImagenResponse,
 } from "../types/crm";
 
 const RAW_API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 export const API_BASE_URL = RAW_API_URL.replace(/\/+$/, "");
+
+export function resolveMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/api/media/")) {
+    return `${API_BASE_URL}${trimmed}`;
+  }
+  return trimmed;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -25,6 +37,21 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
   }
+}
+
+async function parseErrorDetail(res: Response): Promise<string> {
+  let detail = `Error de servidor (${res.status})`;
+  try {
+    const body = (await res.json()) as { detail?: string | Array<{ msg?: string }> };
+    if (typeof body.detail === "string") {
+      detail = body.detail;
+    } else if (Array.isArray(body.detail) && body.detail[0]?.msg) {
+      detail = body.detail[0].msg;
+    }
+  } catch {
+    // ignore non-json error body
+  }
+  return detail;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -38,18 +65,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    let detail = `Error de servidor (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string | Array<{ msg?: string }> };
-      if (typeof body.detail === "string") {
-        detail = body.detail;
-      } else if (Array.isArray(body.detail) && body.detail[0]?.msg) {
-        detail = body.detail[0].msg;
-      }
-    } catch {
-      // ignore non-json error body
-    }
-    throw new ApiError(detail, res.status);
+    throw new ApiError(await parseErrorDetail(res), res.status);
   }
 
   return (await res.json()) as T;
@@ -88,9 +104,10 @@ export const api = {
 
   getClienteResumen: (id: number) => request<ClienteResumen>(`/api/clientes/${id}/resumen`),
 
-  logWhatsappReminder: (id: number) =>
+  logWhatsappReminder: (id: number, tipo: TipoRecordatorio = "recordatorio_pago") =>
     request<RecordatorioLog>(`/api/clientes/${id}/recordatorios/whatsapp`, {
       method: "POST",
+      body: JSON.stringify({ tipo }),
     }),
 
   // Productos
@@ -120,6 +137,20 @@ export const api = {
 
   getHistorialPrecios: (id: number) =>
     request<HistorialPrecioProducto[]>(`/api/productos/${id}/historial-precios`),
+
+  // Uploads (S3 Railway Bucket)
+  uploadProductoImagen: async (file: File): Promise<UploadImagenResponse> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE_URL}/api/uploads/imagen`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      throw new ApiError(await parseErrorDetail(res), res.status);
+    }
+    return (await res.json()) as UploadImagenResponse;
+  },
 
   // Compras & Pagos
   createCompra: (payload: CompraPayload) =>
