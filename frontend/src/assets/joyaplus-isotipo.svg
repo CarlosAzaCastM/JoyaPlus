@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="jp-iso-title jp-iso-desc">
+  <title id="jp-iso-title">JoyaPlus+ Isotipo</title>
+  <desc id="jp-iso-desc">Gema facetada en rosa empolvado y oro rosa con un destello arquitectónico en forma de signo más al centro.</desc>
+  <!-- Soft pearl blush outer octagonal bevel -->
+  <polygon points="32,3 54,18 60,34 32,61 4,34 10,18" fill="#F6EAEB" stroke="#C59B6D" stroke-width="1.5" stroke-linejoin="round" />
+  <!-- Main faceted diamond body -->
+  <polygon points="32,8 50,20.5 54.5,33.5 32,55.5 9.5,33.5 14,20.5" fill="#B85C72" />
+  <!-- Sunlit upper-left crown facet -->
+  <polygon points="32,8 14,20.5 23,28 32,19" fill="#D48496" />
+  <!-- Upper-right facet -->
+  <polygon points="32,8 50,20.5 41,28 32,19" fill="#C77085" />
+  <!-- Deep lower-right pavilion facet -->
+  <polygon points="54.5,33.5 32,55.5 41,28 50,20.5" fill="#9E4A5F" />
+  <!-- Lower-left pavilion facet -->
+  <polygon points="9.5,33.5 32,55.5 23,28 14,20.5" fill="#AC5268" />
+  <!-- Inner champagne gold facet hairlines -->
+  <path d="M14 20.5L23 28L32 19L41 28L50 20.5M23 28L32 55.5L41 28" stroke="#E7C9B0" stroke-width="1" stroke-linejoin="round" opacity="0.72" />
+  <!-- Central luminous Plus+ four-point jewel sparkle -->
+  <path d="M32 21.5C32.7 27.6 34.4 29.3 40.5 30C34.4 30.7 32.7 32.4 32 38.5C31.3 32.4 29.6 30.7 23.5 30C29.6 29.3 31.3 27.6 32 21.5Z" fill="#FBF8F6" />
+  <!-- Tiny champagne crown glint -->
+  <circle cx="32" cy="13.5" r="1.35" fill="#FBF8F6" opacity="0.9" />
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 56" fill="none" role="img" aria-labelledby="jp-mono-title jp-mono-desc">
+  <title id="jp-mono-title">JoyaPlus+ Logotipo Monocromo</title>
+  <desc id="jp-mono-desc">Versión monocroma en tinta carbón del logotipo de JoyaPlus+.</desc>
+  <g transform="translate(2, 2) scale(0.8125)">
+    <polygon points="32,3 54,18 60,34 32,61 4,34 10,18" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+    <polygon points="32,9 49.5,21 53.5,33.5 32,54.5 10.5,33.5 14.5,21" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="M14.5 21L23 28L32 19L41 28L49.5 21M23 28L32 54.5L41 28" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" opacity="0.55" />
+    <path d="M32 21.5C32.7 27.6 34.4 29.3 40.5 30C34.4 30.7 32.7 32.4 32 38.5C31.3 32.4 29.6 30.7 23.5 30C29.6 29.3 31.3 27.6 32 21.5Z" fill="currentColor" />
+  </g>
+  <g fill="currentColor">
+    <text x="64" y="36" font-family="'Cormorant Garamond', Georgia, 'Times New Roman', serif" font-size="33" font-weight="600" letter-spacing="0.4">JoyaPlus</text>
+    <path d="M201 14.5V27.5M194.5 21H207.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+    <line x1="65" y1="43" x2="188" y2="43" stroke="currentColor" stroke-opacity="0.28" stroke-width="1" />
+    <text x="65" y="52" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="8.2" font-weight="500" letter-spacing="2.4" opacity="0.72">ATELIER CRM</text>
+  </g>
+</svg>

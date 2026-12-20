@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 56" fill="none" role="img" aria-labelledby="jp-horiz-title jp-horiz-desc">
+  <title id="jp-horiz-title">JoyaPlus+ Logotipo</title>
+  <desc id="jp-horiz-desc">Logotipo horizontal de JoyaPlus+ compuesto por la gema facetada con destello más y tipografía editorial serif.</desc>
+  <!-- Emblem -->
+  <g transform="translate(2, 2) scale(0.8125)">
+    <polygon points="32,3 54,18 60,34 32,61 4,34 10,18" fill="#F6EAEB" stroke="#C59B6D" stroke-width="1.6" stroke-linejoin="round" />
+    <polygon points="32,8 50,20.5 54.5,33.5 32,55.5 9.5,33.5 14,20.5" fill="#B85C72" />
+    <polygon points="32,8 14,20.5 23,28 32,19" fill="#D48496" />
+    <polygon points="32,8 50,20.5 41,28 32,19" fill="#C77085" />
+    <polygon points="54.5,33.5 32,55.5 41,28 50,20.5" fill="#9E4A5F" />
+    <polygon points="9.5,33.5 32,55.5 23,28 14,20.5" fill="#AC5268" />
+    <path d="M14 20.5L23 28L32 19L41 28L50 20.5M23 28L32 55.5L41 28" stroke="#E7C9B0" stroke-width="1.1" stroke-linejoin="round" opacity="0.72" />
+    <path d="M32 21.5C32.7 27.6 34.4 29.3 40.5 30C34.4 30.7 32.7 32.4 32 38.5C31.3 32.4 29.6 30.7 23.5 30C29.6 29.3 31.3 27.6 32 21.5Z" fill="#FBF8F6" />
+  </g>
+  <!-- Editorial Wordmark -->
+  <g>
+    <text x="64" y="36" fill="#2B1F22" font-family="'Cormorant Garamond', Georgia, 'Times New Roman', serif" font-size="33" font-weight="600" letter-spacing="0.4">JoyaPlus</text>
+    <!-- Bespoke architectural Plus+ glyph in dusty rose & champagne -->
+    <path d="M201 14.5V27.5M194.5 21H207.5" stroke="#B85C72" stroke-width="2.1" stroke-linecap="round" />
+    <circle cx="201" cy="21" r="1.4" fill="#C59B6D" />
+    <!-- Subtle atelier hairline rule -->
+    <line x1="65" y1="43" x2="188" y2="43" stroke="#E5CDD2" stroke-width="1" />
+    <text x="65" y="52" fill="#8E683D" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="8.2" font-weight="500" letter-spacing="2.4">ATELIER CRM</text>
+  </g>
+</svg>
