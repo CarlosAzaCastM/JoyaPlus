@@ -12,7 +12,7 @@ export interface WhatsappMessageInput {
 
 export function buildWhatsappReminderText(
   input: WhatsappMessageInput,
-  options?: { incluirAtraso?: boolean }
+  options?: { incluirAtraso?: boolean },
 ): string {
   const primerNombre = input.nombre.trim().split(/\s+/)[0] || input.nombre;
   const saldoFmt = formatMoney(input.saldoPendiente);
@@ -26,12 +26,14 @@ export function buildWhatsappReminderText(
     : "";
   const atrasoLinea = incluirAtraso
     ? `• Estatus: tienes ${atrasados} ${
-        atrasados === 1 ? "pago pendiente de fecha" : "pagos pendientes de fecha"
+        atrasados === 1
+          ? "pago pendiente de fecha"
+          : "pagos pendientes de fecha"
       }\n`
     : "";
 
   return (
-    `Hola ${primerNombre}, te saludamos con gusto desde JoyaPlus+.\n\n` +
+    `Hola ${primerNombre}.\n\n` +
     `Te compartimos el recordatorio amable de tu próximo abono:\n` +
     `${atrasoLinea}` +
     `${abonoLinea}` +
@@ -55,7 +57,7 @@ export const WHATSAPP_HISTORY_LIMIT = 15;
 
 export function buildWhatsappHistoryText(
   input: WhatsappHistoryInput,
-  options?: { full?: boolean }
+  options?: { full?: boolean },
 ): { text: string; truncatedCount: number } {
   const primerNombre = input.nombre.trim().split(/\s+/)[0] || input.nombre;
   const saldoNum = toNumber(input.saldoPendiente);
@@ -75,21 +77,23 @@ export function buildWhatsappHistoryText(
       : 0;
 
   const visiblePagos =
-    truncatedCount > 0 ? ordered.slice(ordered.length - WHATSAPP_HISTORY_LIMIT) : ordered;
+    truncatedCount > 0
+      ? ordered.slice(ordered.length - WHATSAPP_HISTORY_LIMIT)
+      : ordered;
 
   const lines: string[] = [];
   if (truncatedCount > 0) {
     lines.push(
       `• ... y ${truncatedCount} ${
         truncatedCount === 1 ? "pago anterior" : "pagos anteriores"
-      } (incluidos en el total histórico)`
+      } (incluidos en el total histórico)`,
     );
   }
   for (const pago of visiblePagos) {
     lines.push(
       `• ${formatDate(pago.fecha_pago)} — ${formatMoney(pago.monto)} — ${
         METODO_LABEL[pago.metodo]
-      }`
+      }`,
     );
   }
 
@@ -104,14 +108,13 @@ export function buildWhatsappHistoryText(
       : "\n• Estado de cuenta: Liquidado";
 
   const text =
-    `Hola ${primerNombre}, te compartimos tu historial de pagos actualizado de JoyaPlus+:\n\n` +
+    `Hola ${primerNombre}, te compartimos tu historial de pagos actualizado:\n\n` +
     `${pagosSection}\n\n` +
     `Resumen de tu cuenta:\n` +
     `• Total comprado: ${formatMoney(input.totalComprado)}\n` +
     `• Total pagado: ${formatMoney(input.totalPagado)}\n` +
     `• Saldo pendiente: ${formatMoney(input.saldoPendiente)}` +
-    `${proximaLinea}\n\n` +
-    `¡Gracias por tu confianza! — JoyaPlus+`;
+    `${proximaLinea}\n\n`;
 
   return { text, truncatedCount };
 }
